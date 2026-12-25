@@ -1,18 +1,24 @@
 import os
+import urllib.parse
 from datetime import timedelta
 from pathlib import Path
-import pymysql
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-pymysql.version_info = (2, 2, 1, "final", 0)
-pymysql.install_as_MySQLdb()
+IS_VERCEL = bool(os.getenv("VERCEL"))
+DATABASE_URL = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
 
 SECRET_KEY = os.getenv("SECRET_KEY", "shopnest-dev-secret-change-me")
-DEBUG = os.getenv("DEBUG", "True").lower() == "true"
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0"]
+DEBUG = os.getenv("DEBUG", "False" if IS_VERCEL else "True").lower() == "true"
+
+allowed_hosts_env = os.getenv("ALLOWED_HOSTS", "")
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in allowed_hosts_env.split(",")
+    if h.strip()
+] or ["localhost", "127.0.0.1", "0.0.0.0", ".vercel.app"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -58,14 +64,42 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-if os.getenv("DB_ENGINE", "mysql").lower() == "sqlite":
+if DATABASE_URL:
+    parsed = urllib.parse.urlparse(DATABASE_URL)
+    engine = (
+        "django.db.backends.postgresql"
+        if parsed.scheme.startswith("postgres")
+        else "django.db.backends.mysql"
+    )
+    if engine == "django.db.backends.mysql":
+        import pymysql
+
+        pymysql.version_info = (2, 2, 1, "final", 0)
+        pymysql.install_as_MySQLdb()
+    DATABASES = {
+        "default": {
+            "ENGINE": engine,
+            "NAME": parsed.path.lstrip("/"),
+            "USER": parsed.username or "",
+            "PASSWORD": parsed.password or "",
+            "HOST": parsed.hostname or "",
+            "PORT": str(parsed.port or (5432 if "postgres" in engine else 3306)),
+            "OPTIONS": {"sslmode": "require"} if ("postgres" in engine and IS_VERCEL) else {},
+        }
+    }
+elif IS_VERCEL or os.getenv("DB_ENGINE", "mysql").lower() == "sqlite":
+    sqlite_path = Path(os.getenv("SQLITE_PATH", "/tmp/shopnest.sqlite3" if IS_VERCEL else str(BASE_DIR / "db.sqlite3")))
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": sqlite_path,
         }
     }
 else:
+    import pymysql
+
+    pymysql.version_info = (2, 2, 1, "final", 0)
+    pymysql.install_as_MySQLdb()
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.mysql",
@@ -102,8 +136,14 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-cors_origins_env = os.getenv("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+cors_origins_env = os.getenv(
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,https://shopnest-lovat-one.vercel.app",
+)
 CORS_ALLOWED_ORIGINS = [o.strip() for o in cors_origins_env.split(",") if o.strip()]
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://shopnest.*\.vercel\.app$",
+]
 CORS_ALLOW_CREDENTIALS = True
 
 LANGUAGE_CODE = "en-us"
@@ -113,6 +153,6 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path("/tmp/media") if IS_VERCEL else (BASE_DIR / "media")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

@@ -106,12 +106,15 @@ class Command(BaseCommand):
             "",
         ])
 
-        out_path = r"c:\Users\VISHALRR\Downloads\popcart-project\RESTAURANT_LOGINS.md"
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+        import os
+        if not os.getenv("VERCEL"):
+            out_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "RESTAURANT_LOGINS.md"))
+            if os.path.isdir(os.path.dirname(out_path)):
+                with open(out_path, "w", encoding="utf-8") as f:
+                    f.write("\n".join(lines))
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"Created/updated {len(created_rows)} dedicated restaurant logins! Saved sheet to RESTAURANT_LOGINS.md"
+                f"Created/updated {len(created_rows)} dedicated restaurant logins!"
             )
         )

@@ -50,13 +50,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         public_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "frontend", "public"))
+        check_files = os.path.isdir(public_dir)
         updated = 0
         missing = []
         for slug, img_url in MAP.items():
-            full_path = os.path.join(public_dir, img_url.lstrip("/").replace("/", os.sep))
-            if not os.path.exists(full_path):
-                missing.append((slug, img_url))
-                continue
+            if check_files:
+                full_path = os.path.join(public_dir, img_url.lstrip("/").replace("/", os.sep))
+                if not os.path.exists(full_path):
+                    missing.append((slug, img_url))
+                    continue
             count = Restaurant.objects.filter(slug=slug).update(image_url=img_url, banner_url=img_url)
             if count:
                 updated += count
